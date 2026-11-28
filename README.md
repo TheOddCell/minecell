@@ -34,9 +34,9 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --login-only   log in with a microsoft account (like -o) and stop there, without launching
       --export-auth  log in fresh (ignores any saved auth), print the auth JSON to stdout, and stop;
                      pipe it to --upload-auth to share with another machine
-      --upload-auth  log in fresh, upload the auth JSON to 0x0.tarxz.zip for one minute, and print
+      --upload-auth  log in fresh, upload the auth JSON to 0x0.tarxz.zip for 3 minutes, and print
                      a base64 code you can pass to --import-auth on another machine
-                     WARNING: anyone who has the code can use your account for the minute it is live
+                     WARNING: anyone who has the code can use your account for the 3 minutes it is live
       --import-auth CODE  download the auth uploaded by --upload-auth and use it for this session
                      (never saved to disk); CODE is the base64 string printed by --upload-auth
       --dry-run      print the java command instead of running it
