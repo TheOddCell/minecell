@@ -20,14 +20,22 @@ launches the latest release (or the latest snapshot with -s), or the version giv
   -m, --mem SIZE     max heap, e.g. 4G
   -j, --java PATH    java binary (default: java)
   -S, --server HOST  join a server straight away
+  -w, --world NAME   open this singleplayer world straight away (its folder name, 1.20 and later)
+  -P, --profile PATH use this config file instead of /home/odd/.odd/minecell.conf
+  -A, --auth PATH    log in like -o, but keep the login in this auth.json instead of the cache dir's
   -o, --online-mode  log in with a microsoft account (device code login, token kept in the cache dir)
       --fake-online-mode  join -S through viaproxy (needs the viaproxy folder in the cache dir, see --proxy-login)
   -l, --list         list available versions, one per line (releases; add -s for snapshots too, shown as "version type")
   -f, --fabric       run the chosen version with the latest stable fabric loader (downloaded once)
+      --quilt        the same with the quilt loader
+      --modloader NAME  fabric or quilt (forge and neoforge are not supported)
+      --rpc          show what minecell is doing in discord (needs python3 and discord_app_id in the config)
   -k, --skin-of NAME use the skin of this real minecraft account (looks up its uuid)
   -N, --no-download  download nothing and use only the versions already downloaded (also switched on by itself
                      when mojang can't be reached): the newest x.y or x.y.z is the release, snapshots need -v
   -T, --no-type      with -l -s: print only the version, not its type
+                     only data goes to stdout (-V output, -l, --dry-run's command, the login code and
+                     auth), everything else goes to stderr
   -V, --verbose      show the minecraft log and the command it is run with (without it both are hidden)
                      twice (-VV): also log everything minecell does, e.g. "contacting microsoft api"
                      three times (-VVV): all of that plus set -x (careful: it shows tokens)
@@ -41,11 +49,22 @@ launches the latest release (or the latest snapshot with -s), or the version giv
                      (never saved to disk); CODE is the base64 string printed by --upload-auth
       --dry-run      print the java command instead of running it
   +X, ++option       the exact opposite of -X/--option, for overriding the config file (the last one given wins):
-                     +s goes back to releases, +o +f +N +T +l turn those off, +V drops all verbosity, and +d +n +m +j +S +v +k forget
-                     the directory, name, memory, java, server, version or skin set in the config
+                     +s goes back to releases, +o +f +N +T +l ++quilt ++rpc turn those off, +V drops all verbosity, and +d +n +m +j +S +v +k +w +A +P ++modloader forget
+                     the directory, name, memory, java, server, version, skin, world, auth file, profile or loader
   -h, --help         show this help (short options can be combined: -Nsl, -Nv 26.3 -n odd)
-      --             pass everything after it to the game             
+      --             pass everything after it to the game
 ```
+
+## discord rich presence
+
+`--rpc` needs your own discord application:
+
+1. open https://discord.com/developers/applications, press "New Application" and call it `Minecell` (the name is what discord shows)
+2. copy the "Application ID" from "General Information" into `~/.odd/minecell.conf` as `discord_app_id="..."`
+3. optional: upload an image under "Rich Presence" -> "Art Assets" and set `discord_image="its name"`
+4. run the discord desktop client with activity sharing turned on, then `minecell --rpc` (or set `rpc="true"`)
+
+no bot, token or oauth setup is needed. needs python3
 
 ## cool oneliner
 
