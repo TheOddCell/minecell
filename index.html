@@ -99,7 +99,14 @@ a{color:var(--acc)}
     <button class="main" id="btnlaunch">Launch</button>
     <button class="alt" id="btncopy">Copy command</button>
     <button class="alt" id="btnuri" title="opens minecell://launch?… directly: no log, no login code shown here">Launch with a link only</button>
+    <button class="alt" id="btnlinks">Create links</button>
     <button class="alt" id="btnreset">Unset everything</button>
+  </div>
+  <div id="links" class="hidden">
+    <p class="note" style="margin-bottom:0">Launch uri (opens minecell directly through the installed handler, no questions asked: keep it to yourself):</p>
+    <div class="row"><input type="text" id="linkuri" readonly><button class="alt" data-copy="linkuri">Copy</button></div>
+    <p class="note" style="margin-bottom:0">Link to this page with these options filled in (whoever opens it still approves before anything runs; an imported auth code is never put in it):</p>
+    <div class="row"><input type="text" id="linkpage" readonly><button class="alt" data-copy="linkpage">Copy</button></div>
   </div>
   <div id="login" class="login hidden"></div>
   <div id="status" class="note"></div>
@@ -393,6 +400,24 @@ async function launch() {
   } catch (e) { $("status").textContent = "Refused: " + e.message; $("status").className = "note bad"; setTimeout(() => $("status").className = "note", 6000); }
   finally { $("btnlaunch").disabled = false; }
 }
+function makeLinks() {
+  const {args} = build();
+  const uri = "minecell://launch?" + args.map(a => "arg=" + encodeURIComponent(a)).join("&");
+  const p = [], reset = [];
+  for (const o of OPTS) {
+    const s = S[o.id]; if (s.mode === "unset" || o.id === "import-auth") continue;
+    if (o.kind === "bool") p.push(s.mode === "on" ? o.id : o.id + "=off");
+    else if (o.kind === "count") p.push(s.mode === "on" ? o.id + "=" + s.n : o.id + "=off");
+    else if (o.kind === "choice") p.push(o.id + "=" + (s.mode === "on" ? encodeURIComponent(s.value) : "off"));
+    else if (s.mode === "off") reset.push(o.id);
+    else if (s.value.trim()) p.push(o.id + "=" + encodeURIComponent(s.value.trim()));
+  }
+  if (reset.length) p.push("reset=" + reset.join(","));
+  const page = location.protocol === "file:" ? location.href.split(/[?#]/)[0] : location.origin + location.pathname;
+  $("linkuri").value = uri;
+  $("linkpage").value = page + (p.length ? "?" + p.join("&") : "");
+  $("links").classList.remove("hidden");
+}
 function launchViaUri() {
   const {args} = build();
   openUri("minecell://launch?" + args.map(a => "arg=" + encodeURIComponent(a)).join("&"));
@@ -406,6 +431,8 @@ $("btnconnect").onclick = connect;
 $("btncheck").onclick = check;
 $("btnlaunch").onclick = launch;
 $("btnuri").onclick = launchViaUri;
+$("btnlinks").onclick = makeLinks;
+document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { const i = $(b.dataset.copy); i.select(); navigator.clipboard && navigator.clipboard.writeText(i.value); });
 $("btncopy").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("cmdline").textContent);
 $("btnreset").onclick = () => { for (const o of OPTS) { S[o.id].mode = "unset"; S[o.id].value = ""; } linkNotes = []; fromLink = false; render(); };
 readAddress();
