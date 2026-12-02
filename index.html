@@ -55,6 +55,7 @@ pre.log{max-height:340px;white-space:pre}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 10px;font:13px ui-monospace,monospace}
 .chip button{border:0;background:none;color:var(--dim);cursor:pointer;font-size:15px}
+.opt .opt{margin:8px 0 0 12px;padding:6px 0 0 12px;border:0;border-left:3px solid var(--line)}
 .hidden{display:none!important}
 a{color:var(--acc)}
 </style>
@@ -83,11 +84,6 @@ a{color:var(--acc)}
   <h2>These options came from the link: check them</h2>
   <p class="note">Nothing runs until you press Launch below. Remove or change anything you don't want.</p>
   <div id="fromlink"></div>
-</section>
-
-<section class="panel"><h2>Import auth</h2>
-  <p class="note">On a machine that is logged in run <code>minecell --upload-auth</code> (the code works for 3 minutes), paste what it prints here, and press Launch. Anyone with the code can use that account while it is live, so the field is masked and the code is never put in the links made by “Create links” for sharing.</p>
-  <div id="g3"></div>
 </section>
 
 <div class="grid">
@@ -134,7 +130,7 @@ const OPTS = [
   {id:"world", short:"w", kind:"val", label:"Open world", desc:"singleplayer world folder name, 1.20 and later", g:1},
   {id:"online-mode", short:"o", kind:"bool", label:"Microsoft login", desc:"device code login; the code shows up here", g:2},
   {id:"fake-online-mode", kind:"bool", label:"Fake online mode", desc:"join the server through viaproxy", g:2},
-  {id:"import-auth", kind:"val", label:"Import auth", desc:"use the account of another machine for this session only (never saved)", g:3, ph:"paste the base64 code here", secret:true},
+  {id:"import-auth", kind:"val", label:"Import auth", desc:"instead of logging in here: run minecell --upload-auth on a machine that is logged in (the code works for 3 minutes), paste what it prints. Anyone with the code can use that account while it is live; it is used for this session only, never saved, and never put in the links for sharing", g:2, parent:"online-mode", ph:"paste the base64 code here", secret:true},
   {id:"skin-of", short:"k", kind:"val", label:"Skin of", desc:"use the skin of this real minecraft account", g:2},
   {id:"rpc", kind:"bool", label:"Discord presence", desc:"needs discord_app_id in the config", g:2},
   {id:"no-download", short:"N", kind:"bool", label:"No download", desc:"use only what is already downloaded", g:2},
@@ -149,11 +145,13 @@ const $ = id => document.getElementById(id);
 const el = (t, props, ...kids) => { const e = Object.assign(document.createElement(t), props || {}); e.append(...kids); return e; };
 const quote = s => /^[A-Za-z0-9_@%+=:,.\/-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
 
+const importing = () => S["online-mode"].mode === "on" && S["import-auth"].mode === "on" && S["import-auth"].value.trim() !== "";
 function build() {
   const args = [], warns = [];
   for (const o of OPTS) {
     const s = S[o.id], flag = "--" + o.id, rev = "++" + o.id;
     if (s.mode === "unset") continue;
+    if (o.id === "online-mode" && importing()) continue;   // --import-auth is the login: with it the flag only gets in its way
     if (o.kind === "bool") args.push(s.mode === "on" ? flag : rev);
     else if (o.kind === "count") { if (s.mode === "on") for (let i = 0; i < s.n; i++) args.push(flag); else args.push(rev); }
     else if (s.mode === "off") args.push(rev);
@@ -174,8 +172,9 @@ function build() {
 function render() {
   for (const o of OPTS) {
     const s = S[o.id], root = $("opt-" + o.id);
-    root.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === s.mode)));
-    const inp = root.querySelector("input,select");
+    if (o.parent) { const shown = S[o.parent].mode === "on"; if (!shown) { s.mode = "unset"; s.value = ""; } root.classList.toggle("hidden", !shown); }
+    root.querySelectorAll(":scope > .top .seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === s.mode)));
+    const inp = root.querySelector(":scope > input, :scope > select");
     if (inp) { inp.classList.toggle("hidden", s.mode !== "on"); if (o.kind === "count") inp.value = s.n; else if (inp.value !== s.value) inp.value = s.value; }
   }
   const {args, warns} = build();
@@ -223,7 +222,7 @@ function renderChips() {
   const chips = $("chips"); chips.replaceChildren();
   let any = false;
   for (const o of OPTS) {
-    const s = S[o.id]; if (s.mode === "unset") continue;
+    const s = S[o.id]; if (s.mode === "unset" || o.id === "online-mode" && importing()) continue;
     const f = "--" + o.id;
     const txt = s.mode === "off" ? "++" + o.id : o.kind === "val" || o.kind === "choice" ? (s.value.trim() ? f + " " + (o.secret ? "••••••••" : quote(s.value.trim())) : null) : o.kind === "count" ? Array(s.n).fill(f).join(" ") : f;
     if (txt === null) continue;
@@ -431,7 +430,7 @@ function launchViaUri() {
 }
 
 // ------------------------------------------------------------ start
-for (const o of OPTS) $("g" + o.g).append(makeOpt(o));
+for (const o of OPTS) (o.parent ? $("opt-" + o.parent) : $("g" + o.g)).append(makeOpt(o));
 document.body.append(el("datalist", {id: "versions"}));
 $("btnconnect").onclick = connect;
 $("btncheck").onclick = check;
@@ -443,6 +442,7 @@ $("btncopy").onclick = () => navigator.clipboard && navigator.clipboard.writeTex
 $("btnreset").onclick = () => { for (const o of OPTS) { S[o.id].mode = "unset"; S[o.id].value = ""; } linkNotes = []; fromLink = false; render(); };
 readAddress();
 applyFullRpc();
+if (S["import-auth"].mode === "on" && S["online-mode"].mode !== "on") setOpt(BY["online-mode"], "on");
 render();
 // a plain ping tells whether some minecell http side is already up (it still needs its own nonce, so Connect restarts it)
 pingOnce("-").then(j => { if (j && j.handler) $("connhelp").textContent = "A minecell http side is already running (version " + j.minecell + "); Connect replaces it with one this page can use."; });
