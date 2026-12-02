@@ -85,6 +85,11 @@ a{color:var(--acc)}
   <div id="fromlink"></div>
 </section>
 
+<section class="panel"><h2>Import auth</h2>
+  <p class="note">On a machine that is logged in run <code>minecell --upload-auth</code> (the code works for 3 minutes), paste what it prints here, and press Launch. Anyone with the code can use that account while it is live, so the field is masked and the code is never put in the links made by “Create links” for sharing.</p>
+  <div id="g3"></div>
+</section>
+
 <div class="grid">
   <section class="panel"><h2>Game</h2><div id="g1"></div></section>
   <section class="panel"><h2>Account and extras</h2><div id="g2"></div></section>
@@ -129,7 +134,7 @@ const OPTS = [
   {id:"world", short:"w", kind:"val", label:"Open world", desc:"singleplayer world folder name, 1.20 and later", g:1},
   {id:"online-mode", short:"o", kind:"bool", label:"Microsoft login", desc:"device code login; the code shows up here", g:2},
   {id:"fake-online-mode", kind:"bool", label:"Fake online mode", desc:"join the server through viaproxy", g:2},
-  {id:"import-auth", kind:"val", label:"Import auth", desc:"code printed by --upload-auth on another machine; used for this session only, never saved", g:2, ph:"base64 code"},
+  {id:"import-auth", kind:"val", label:"Import auth", desc:"use the account of another machine for this session only (never saved)", g:3, ph:"paste the base64 code here", secret:true},
   {id:"skin-of", short:"k", kind:"val", label:"Skin of", desc:"use the skin of this real minecraft account", g:2},
   {id:"rpc", kind:"bool", label:"Discord presence", desc:"needs discord_app_id in the config", g:2},
   {id:"no-download", short:"N", kind:"bool", label:"No download", desc:"use only what is already downloaded", g:2},
@@ -174,7 +179,7 @@ function render() {
     if (inp) { inp.classList.toggle("hidden", s.mode !== "on"); if (o.kind === "count") inp.value = s.n; else if (inp.value !== s.value) inp.value = s.value; }
   }
   const {args, warns} = build();
-  $("cmdline").textContent = "minecell" + args.map(a => " " + quote(a)).join("");
+  $("cmdline").textContent = "minecell" + args.map((a, i) => " " + (args[i - 1] === "--import-auth" ? "••••••••" : quote(a))).join("");
   $("warns").replaceChildren(...warns.map(w => el("div", {className: "warn", textContent: "⚠ " + w})));
   renderChips();
   renderFromLink();
@@ -194,8 +199,9 @@ function makeOpt(o) {
     el("div", {className: "top"}, el("span", {}, el("label", {className: "name", textContent: o.label}), " ", el("code", {textContent: (o.short ? "-" + o.short + " " : "") + flag})), seg),
     el("p", {className: "desc", textContent: o.desc}));
   if (o.kind === "val") {
-    const i = el("input", {type: "text", placeholder: o.ph || "", autocomplete: "off", spellcheck: false, oninput: () => { s.value = i.value; renderLight(); }});
+    const i = el("input", {type: o.secret ? "password" : "text", placeholder: o.ph || "", autocomplete: "off", spellcheck: false, oninput: () => { s.value = i.value; renderLight(); }});
     if (o.list) i.setAttribute("list", o.list);
+    if (o.secret) i.autocomplete = "off";
     root.append(i);
   } else if (o.kind === "choice") {
     const sel = el("select", {onchange: () => { s.value = sel.value; renderLight(); }}, ...o.choices.map(c => el("option", {value: c, textContent: c})));
@@ -209,7 +215,7 @@ function makeOpt(o) {
 // typing must not rebuild the inputs
 function renderLight() {
   const {args, warns} = build();
-  $("cmdline").textContent = "minecell" + args.map(a => " " + quote(a)).join("");
+  $("cmdline").textContent = "minecell" + args.map((a, i) => " " + (args[i - 1] === "--import-auth" ? "••••••••" : quote(a))).join("");
   $("warns").replaceChildren(...warns.map(w => el("div", {className: "warn", textContent: "⚠ " + w})));
   renderChips();
 }
@@ -219,7 +225,7 @@ function renderChips() {
   for (const o of OPTS) {
     const s = S[o.id]; if (s.mode === "unset") continue;
     const f = "--" + o.id;
-    const txt = s.mode === "off" ? "++" + o.id : o.kind === "val" || o.kind === "choice" ? (s.value.trim() ? f + " " + quote(s.value.trim()) : null) : o.kind === "count" ? Array(s.n).fill(f).join(" ") : f;
+    const txt = s.mode === "off" ? "++" + o.id : o.kind === "val" || o.kind === "choice" ? (s.value.trim() ? f + " " + (o.secret ? "••••••••" : quote(s.value.trim())) : null) : o.kind === "count" ? Array(s.n).fill(f).join(" ") : f;
     if (txt === null) continue;
     any = true;
     chips.append(el("span", {className: "chip"}, txt, el("button", {title: "unset", textContent: "×", onclick: () => { s.mode = "unset"; render(); }})));
@@ -433,7 +439,7 @@ $("btnlaunch").onclick = launch;
 $("btnuri").onclick = launchViaUri;
 $("btnlinks").onclick = makeLinks;
 document.querySelectorAll("[data-copy]").forEach(b => b.onclick = () => { const i = $(b.dataset.copy); i.select(); navigator.clipboard && navigator.clipboard.writeText(i.value); });
-$("btncopy").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("cmdline").textContent);
+$("btncopy").onclick = () => navigator.clipboard && navigator.clipboard.writeText("minecell" + build().args.map(a => " " + quote(a)).join(""));
 $("btnreset").onclick = () => { for (const o of OPTS) { S[o.id].mode = "unset"; S[o.id].value = ""; } linkNotes = []; fromLink = false; render(); };
 readAddress();
 applyFullRpc();
