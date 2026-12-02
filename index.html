@@ -75,7 +75,7 @@ a{color:var(--acc)}
   <details><summary class="note">Setting it up</summary>
     <p class="note">Save <code>minecell</code> somewhere permanent (not /tmp, not <code>bash &lt;(curl …)</code>), then run once:</p>
     <div class="cmd">minecell --install-uri</div>
-    <p class="note">That registers it as the <code>minecell://</code> handler for this user (xdg, in ~/.local; <code>--uninstall-uri</code> removes it). “Connect” asks the browser to open that link, which starts the http side of minecell on 127.0.0.1:23456. It needs python3, and turns itself off after 5 minutes or when the game is launched through it. Only safe options can be used this way: no <code>-j</code>, <code>-P</code>, <code>-A</code>, <code>--import-auth</code>, <code>--export-auth</code>, <code>--upload-auth</code>, <code>--</code>.</p>
+    <p class="note">That registers it as the <code>minecell://</code> handler for this user (xdg, in ~/.local; <code>--uninstall-uri</code> removes it). “Connect” asks the browser to open that link, which starts the http side of minecell on 127.0.0.1:23456. It needs python3, and turns itself off after 5 minutes or when the game is launched through it. Only safe options can be used this way: no <code>-j</code>, <code>-P</code>, <code>-A</code>, <code>--export-auth</code>, <code>--upload-auth</code>, <code>--</code>.</p>
   </details>
 </section>
 
@@ -122,6 +122,7 @@ const OPTS = [
   {id:"world", short:"w", kind:"val", label:"Open world", desc:"singleplayer world folder name, 1.20 and later", g:1},
   {id:"online-mode", short:"o", kind:"bool", label:"Microsoft login", desc:"device code login; the code shows up here", g:2},
   {id:"fake-online-mode", kind:"bool", label:"Fake online mode", desc:"join the server through viaproxy", g:2},
+  {id:"import-auth", kind:"val", label:"Import auth", desc:"code printed by --upload-auth on another machine; used for this session only, never saved", g:2, ph:"base64 code"},
   {id:"skin-of", short:"k", kind:"val", label:"Skin of", desc:"use the skin of this real minecraft account", g:2},
   {id:"rpc", kind:"bool", label:"Discord presence", desc:"needs discord_app_id in the config", g:2},
   {id:"no-download", short:"N", kind:"bool", label:"No download", desc:"use only what is already downloaded", g:2},
@@ -220,10 +221,10 @@ function renderChips() {
 }
 
 // ------------------------------------------------------------ options from the page address
-const BLOCKED = new Set(["-j","--java","-P","--profile","-A","--auth","--import-auth","--export-auth","--upload-auth","--proxy-login","--","-l","--list","-h","--help","--install-uri","--uninstall-uri","--handle-uri","-T","--no-type"]);
+const BLOCKED = new Set(["-j","--java","-P","--profile","-A","--auth","--export-auth","--upload-auth","--proxy-login","--","-l","--list","-h","--help","--install-uri","--uninstall-uri","--handle-uri","-T","--no-type"]);
 let linkNotes = [], fromLink = false, fullrpc = false;
 // a link from a --full-rpc discord status: personal options stay unset (but can still be edited by hand)
-const PERSONAL = ["world","skin-of","name","no-download","login-only","dir","fake-online-mode"];
+const PERSONAL = ["import-auth","world","skin-of","name","no-download","login-only","dir","fake-online-mode"];
 function splitShell(str) {
   const out = []; let cur = "", q = null, has = false;
   for (const c of str) {
@@ -243,7 +244,7 @@ function setOpt(o, mode, value) {
 function applyArgs(list) {
   for (let i = 0; i < list.length; i++) {
     let a = list[i], rev = false, id;
-    if (BLOCKED.has(a) || /^[-+]{1,2}(j|P|A)$/.test(a) || /^\+\+?(java|profile|auth|import-auth)$/.test(a)) { linkNotes.push("ignored: " + a); if (/^-(j|P|A)$|^--(java|profile|auth|import-auth)$/.test(a)) i++; continue; }
+    if (BLOCKED.has(a) || /^[-+]{1,2}(j|P|A)$/.test(a) || /^\+\+?(java|profile|auth)$/.test(a)) { linkNotes.push("ignored: " + a); if (/^-(j|P|A)$|^--(java|profile|auth)$/.test(a)) i++; continue; }
     if (/^\+\+[a-z-]+$/.test(a) || /^\+[A-Za-z]$/.test(a)) { rev = true; id = a.replace(/^\+\+?/, ""); }
     else if (/^--[a-z-]+$/.test(a)) id = a.slice(2);
     else if (/^-[A-Za-z]$/.test(a)) id = a.slice(1);

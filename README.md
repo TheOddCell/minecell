@@ -8,7 +8,7 @@ only use if you have purchaced minecraft java or bedrock for pc
 
 bash minecraft launcher
 
-when uri handler installed, gui at https://boot.tarxz.zip/minecell
+when uri handler installed, gui at https://minecell.tarxz.zip/
 
 ```
 usage: minecell [options] [-- game args]
@@ -32,7 +32,7 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --quilt        the same with the quilt loader
       --modloader NAME  fabric or quilt (forge and neoforge are not supported)
       --rpc          show what minecell is doing in discord (needs python3 and discord_app_id in the config)
-      --full-rpc     like --rpc, but the Minecraft button links to the web front end (https://boot.tarxz.zip/minecell/)
+      --full-rpc     like --rpc, but the Minecraft button links to the web front end (https://minecell.tarxz.zip/)
                      with this game's version, loader, memory, server and online mode filled in (nothing personal)
   -k, --skin-of NAME use the skin of this real minecraft account (looks up its uuid)
   -N, --no-download  download nothing and use only the versions already downloaded (also switched on by itself
@@ -59,7 +59,7 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --handle-uri URI  what the handler runs (not for typing): minecell://ping?nonce=N and minecell://http?nonce=N
                      start a local http side on 127.0.0.1:23456 (python3) that stops after 30 seconds / 5 minutes
                      or once the game was launched through it, minecell://launch?arg=-s&arg=-v&arg=1.21 launches;
-                     only safe options work that way (no -j -P -A --import-auth --export-auth --upload-auth, no --)
+                     only safe options work that way (no -j -P -A --export-auth --upload-auth, no --)
   +X, ++option       the exact opposite of -X/--option, for overriding the config file (the last one given wins):
                      +s goes back to releases, +o +f +N +T +l ++quilt ++rpc ++full-rpc turn those off, +V drops all verbosity, and +d +n +m +j +S +v +k +w +A +P ++modloader forget
                      the directory, name, memory, java, server, version, skin, world, auth file, profile or loader
@@ -78,7 +78,7 @@ and it can pick versions, log in (the device code is shown on the page), launch 
   30 seconds / 5 minutes, or once the game was launched through it (a launch waits at most 15 minutes for a login). `nonce` is 16 to 64 of `A-Za-z0-9_-`
   and has to be sent as `?n=` with every request but `/ping`
 - `minecell://launch?arg=-s&arg=-v&arg=1.21` launches minecell with those arguments (output goes to `~/.odd/minecell/uri-launch.log`)
-- only safe options work through a uri: nothing that runs or writes a given file (`-j -P -A --import-auth --export-auth --upload-auth --proxy-login --`), no `-VVV`
+- only safe options work through a uri: nothing that runs or writes a given file (`-j -P -A --export-auth --upload-auth --proxy-login --`); `--import-auth CODE` does work, and the page has a field for it, no `-VVV`
 - the page takes parameters, filled in for you to approve before anything runs: `index.html?snapshot&name=odd&modloader=fabric&online-mode=off`
   (long names or short letters, `off` is the `+` form, `reset=name,name`, `args=` for a command line; every option starts out unset)
 
@@ -91,7 +91,7 @@ and it can pick versions, log in (the device code is shown on the page), launch 
 3. optional: upload an image under "Rich Presence" -> "Art Assets" and set `discord_image="its name"`
 4. run the discord desktop client with activity sharing turned on, then `minecell --rpc` (or set `rpc="true"`)
 
-`--full-rpc` does the same but the second button links to the web front end (https://boot.tarxz.zip/minecell/, i.e. `index.html`) instead of minecraft.net, with the version, loader, memory, server and online mode of that run in the link (never the world, name, skin, directory, no-download, login-only; --fake-online-mode turns into plain online mode). The page leaves those unset, but they stay editable
+`--full-rpc` does the same but the second button links to the web front end (https://minecell.tarxz.zip/, i.e. `index.html`) instead of minecraft.net, with the version, loader, memory, server and online mode of that run in the link (never the world, name, skin, directory, no-download, login-only; --fake-online-mode turns into plain online mode). The page leaves those unset, but they stay editable
 
 no bot, token or oauth setup is needed. needs python3
 

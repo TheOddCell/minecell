@@ -154,10 +154,13 @@ uri_check() {
     case "$t" in
       -s|--snapshot|-o|--online-mode|--fake-online-mode|-f|--fabric|--quilt|--rpc|--full-rpc|-N|--no-download|-T|--no-type|--login-only|--dry-run) ;;
       +s|++snapshot|+v|++version|+d|++dir|+n|++name|+m|++mem|+j|++java|+S|++server|+o|++online-mode|++fake-online-mode) ;;
-      +f|++fabric|++quilt|++modloader|+w|++world|+A|++auth|+P|++profile|++rpc|++full-rpc|+k|++skin-of|+N|++no-download|+T|++no-type|+V|++verbose) ;;
+      +f|++fabric|++quilt|++modloader|+w|++world|+A|++auth|+P|++profile|++import-auth|++rpc|++full-rpc|+k|++skin-of|+N|++no-download|+T|++no-type|+V|++verbose) ;;
       ++login-only|++dry-run) ;;
       -V|--verbose) v=$((v+1)); [ "$v" -le 2 ] || { echo "minecell: -VVV is not allowed here (it shows tokens)" >&2; return 1; } ;;
-      -v|--version|-n|--name|-m|--mem|-S|--server|-w|--world|-d|--dir|-k|--skin-of|--modloader)
+      -v|--version|-n|--name|-m|--mem|-S|--server|-w|--world|-d|--dir|-k|--skin-of|--modloader|--import-auth)
+        if [ "$t" = "--import-auth" ] && ! [[ "${a[i]:-}" =~ ^[A-Za-z0-9+/=_-]{8,2048}$ ]]; then
+          echo "minecell: --import-auth needs the base64 code printed by --upload-auth" >&2; return 1
+        fi
         if [ "$i" -ge "$n" ] || [ -z "${a[i]}" ] || [[ "${a[i]}" == [-+]* ]] || [ "${#a[i]}" -gt 256 ]; then
           echo "minecell: $t needs a value (not starting with - or +)" >&2; return 1
         fi
@@ -474,7 +477,7 @@ write_conf() {
 # world=""       # singleplayer world to open straight away
 # auth_file=""   # another auth.json (default: auth.json in the cache dir)
 # rpc="false"    # discord rich presence, needs discord_app_id
-# full_rpc="false"   # rich presence button to https://boot.tarxz.zip/minecell/ instead of minecraft.net (implies rpc)
+# full_rpc="false"   # rich presence button to https://minecell.tarxz.zip/ instead of minecraft.net (implies rpc)
 # discord_app_id=""
 # discord_image=""   # name of an art asset uploaded to your discord app, or an image url
 # online_mode="false"
@@ -546,7 +549,7 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --quilt        the same with the quilt loader
       --modloader NAME  fabric or quilt (forge and neoforge are not supported)
       --rpc          show what minecell is doing in discord (needs python3 and discord_app_id in the config)
-      --full-rpc     like --rpc, but the Minecraft button links to the web front end (https://boot.tarxz.zip/minecell/)
+      --full-rpc     like --rpc, but the Minecraft button links to the web front end (https://minecell.tarxz.zip/)
                      with this game's version, loader, memory, server and online mode filled in (nothing personal)
   -k, --skin-of NAME use the skin of this real minecraft account (looks up its uuid)
   -N, --no-download  download nothing and use only the versions already downloaded (also switched on by itself
@@ -573,7 +576,7 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --handle-uri URI  what the handler runs (not for typing): minecell://ping?nonce=N and minecell://http?nonce=N
                      start a local http side on 127.0.0.1:23456 (python3) that stops after 30 seconds / 5 minutes
                      or once the game was launched through it, minecell://launch?arg=-s&arg=-v&arg=1.21 launches;
-                     only safe options work that way (no -j -P -A --import-auth --export-auth --upload-auth, no --)
+                     only safe options work that way (no -j -P -A --export-auth --upload-auth, no --)
   +X, ++option       the exact opposite of -X/--option, for overriding the config file (the last one given wins):
                      +s goes back to releases, +o +f +N +T +l ++quilt ++rpc ++full-rpc turn those off, +V drops all verbosity, and +d +n +m +j +S +v +k +w +A +P ++modloader forget
                      the directory, name, memory, java, server, version, skin, world, auth file, profile or loader
@@ -870,7 +873,7 @@ rpc_start() {
   rpclink=""
   if $fullrpc; then
     enc() { jq -rn --arg v "$1" '$v|@uri'; }
-    rpclink="https://boot.tarxz.zip/minecell/?fullrpc"
+    rpclink="https://minecell.tarxz.zip/?fullrpc"
     $snapshot && rpclink+="&snapshot"
     [ -z "$want" ] || rpclink+="&version=$(enc "$want")"
     [ -z "$loader" ] || rpclink+="&modloader=$loader"
@@ -1588,6 +1591,9 @@ elif [ -n "$importauth" ]; then
   vlog "import-auth: decoding and downloading shared auth (not saved to disk)"
   authbasename=$(printf '%s' "$importauth" | base64 -d 2>/dev/null) \
     || { echo "minecell: --import-auth: invalid base64 code" >&2; exit 1; }
+  # the code is only ever a path on that host ("@other.host/..." would send the request elsewhere)
+  [[ "$authbasename" =~ ^/[A-Za-z0-9._/-]+$ ]] && [[ "$authbasename" != *..* ]] \
+    || { echo "minecell: --import-auth: invalid code" >&2; exit 1; }
   tmpauth=$(curl -fsS "https://0x0.tarxz.zip$authbasename") \
     || { echo "minecell: --import-auth: download failed (code may have expired)" >&2; exit 1; }
   mcname=$(jq -r '.name // empty' <<< "$tmpauth")
