@@ -8,6 +8,8 @@ only use if you have purchaced minecraft java or bedrock for pc
 
 bash minecraft launcher
 
+when uri handler installed, gui at https://boot.tarxz.zip/minecell
+
 ```
 usage: minecell [options] [-- game args]
 launches the latest release (or the latest snapshot with -s), or the version given with -v
@@ -30,6 +32,8 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --quilt        the same with the quilt loader
       --modloader NAME  fabric or quilt (forge and neoforge are not supported)
       --rpc          show what minecell is doing in discord (needs python3 and discord_app_id in the config)
+      --full-rpc     like --rpc, but the Minecraft button links to the web front end (https://boot.tarxz.zip/minecell/)
+                     with this game's version, loader, memory, server and online mode filled in (nothing personal)
   -k, --skin-of NAME use the skin of this real minecraft account (looks up its uuid)
   -N, --no-download  download nothing and use only the versions already downloaded (also switched on by itself
                      when mojang can't be reached): the newest x.y or x.y.z is the release, snapshots need -v
@@ -48,12 +52,35 @@ launches the latest release (or the latest snapshot with -s), or the version giv
       --import-auth CODE  download the auth uploaded by --upload-auth and use it for this session
                      (never saved to disk); CODE is the base64 string printed by --upload-auth
       --dry-run      print the java command instead of running it
+      --install-uri  let minecell:// links (and so index.html) start minecell: registers this file as the
+                     handler for this user only (in ~/.local, with xdg); refuses when it is not installed
+                     properly, i.e. run from a pipe, a file descriptor or a temporary directory
+      --uninstall-uri  remove that handler again
+      --handle-uri URI  what the handler runs (not for typing): minecell://ping?nonce=N and minecell://http?nonce=N
+                     start a local http side on 127.0.0.1:23456 (python3) that stops after 30 seconds / 5 minutes
+                     or once the game was launched through it, minecell://launch?arg=-s&arg=-v&arg=1.21 launches;
+                     only safe options work that way (no -j -P -A --import-auth --export-auth --upload-auth, no --)
   +X, ++option       the exact opposite of -X/--option, for overriding the config file (the last one given wins):
-                     +s goes back to releases, +o +f +N +T +l ++quilt ++rpc turn those off, +V drops all verbosity, and +d +n +m +j +S +v +k +w +A +P ++modloader forget
+                     +s goes back to releases, +o +f +N +T +l ++quilt ++rpc ++full-rpc turn those off, +V drops all verbosity, and +d +n +m +j +S +v +k +w +A +P ++modloader forget
                      the directory, name, memory, java, server, version, skin, world, auth file, profile or loader
   -h, --help         show this help (short options can be combined: -Nsl, -Nv 26.3 -n odd)
       --             pass everything after it to the game
 ```
+
+## index.html and minecell:// links
+
+`index.html` is a front end that needs nothing but itself and minecell. Save minecell somewhere permanent and run
+`minecell --install-uri` once (it refuses when run from a pipe, a file descriptor or a temp dir; `--uninstall-uri` undoes it;
+it registers a handler for `minecell://` for your user only, in `~/.local`, with xdg). Then open the page anywhere, press Connect,
+and it can pick versions, log in (the device code is shown on the page), launch and follow the output.
+
+- `minecell://ping?nonce=N` and `minecell://http?nonce=N` start a small http side (python3) on `127.0.0.1:23456` that stops after
+  30 seconds / 5 minutes, or once the game was launched through it (a launch waits at most 15 minutes for a login). `nonce` is 16 to 64 of `A-Za-z0-9_-`
+  and has to be sent as `?n=` with every request but `/ping`
+- `minecell://launch?arg=-s&arg=-v&arg=1.21` launches minecell with those arguments (output goes to `~/.odd/minecell/uri-launch.log`)
+- only safe options work through a uri: nothing that runs or writes a given file (`-j -P -A --import-auth --export-auth --upload-auth --proxy-login --`), no `-VVV`
+- the page takes parameters, filled in for you to approve before anything runs: `index.html?snapshot&name=odd&modloader=fabric&online-mode=off`
+  (long names or short letters, `off` is the `+` form, `reset=name,name`, `args=` for a command line; every option starts out unset)
 
 ## discord rich presence
 
@@ -63,6 +90,8 @@ launches the latest release (or the latest snapshot with -s), or the version giv
 2. copy the "Application ID" from "General Information" into `~/.odd/minecell.conf` as `discord_app_id="..."`
 3. optional: upload an image under "Rich Presence" -> "Art Assets" and set `discord_image="its name"`
 4. run the discord desktop client with activity sharing turned on, then `minecell --rpc` (or set `rpc="true"`)
+
+`--full-rpc` does the same but the second button links to the web front end (https://boot.tarxz.zip/minecell/, i.e. `index.html`) instead of minecraft.net, with the version, loader, memory, server and online mode of that run in the link (never the world, name, skin, directory, no-download, login-only; --fake-online-mode turns into plain online mode). The page leaves those unset, but they stay editable
 
 no bot, token or oauth setup is needed. needs python3
 

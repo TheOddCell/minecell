@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>minecell</title>
+<!--
+  index.html: a front end for minecell (5.1.0 and later). Needs nothing but this file and minecell:
+    minecell --install-uri      once, from a minecell that is saved somewhere permanent
+  The page opens minecell:// links, which start a small http side of minecell on 127.0.0.1:23456 (python3).
+  That side lives for 5 minutes at most, and stops by itself once the game is launched through it.
+
+  With parameters (the page detects them) the options are filled in for you, and you approve before anything runs:
+    index.html?snapshot&name=odd&mem=4G&modloader=fabric&server=example.org
+    index.html?version=1.21.4&online-mode=off       (off is the "+" form: the opposite, for overriding the config file)
+    index.html?args=-s%20-n%20odd%20--fabric        (command line options, uri related ones are ignored)
+  keys are long option names or short letters; flags: empty/1/true/on = on, 0/false/off = "+" form, unset = not given;
+  fullrpc (from minecell --full-rpc) leaves world, name, skin, directory, no-download, login-only and fake online mode unset.
+  values: any text; "reset=name,name" gives the "+" form of value options. Every option starts out unset.
+-->
+<style>
+:root{color-scheme:dark light;--bg:#14161a;--panel:#1d2026;--line:#31363f;--fg:#e6e8eb;--dim:#9aa3af;--acc:#5fb55f;--warn:#e0b341;--bad:#e5645f;--on:#2f6f3a;--off:#7a3030}
+@media(prefers-color-scheme:light){:root{--bg:#f4f5f7;--panel:#fff;--line:#d5d9e0;--fg:#1c1f24;--dim:#5c6572;--acc:#2f8a3a;--warn:#9a6b00;--bad:#b3302b;--on:#cfe9d2;--off:#f1cccb}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:980px;margin:0 auto;padding:20px 16px 60px}
+h1{margin:0 0 4px;font-size:26px}h1 span{color:var(--dim);font-size:14px;font-weight:400}
+h2{font-size:15px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin:14px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.opt{padding:8px 0;border-bottom:1px solid var(--line)}
+.opt:last-child{border-bottom:0}
+.opt .top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.opt label.name{font-weight:600}
+.opt code{color:var(--dim);font-size:12px}
+.opt .desc{color:var(--dim);font-size:12.5px;margin:2px 0 0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden;flex:none}
+.seg button{border:0;background:transparent;color:var(--dim);padding:3px 10px;font:inherit;font-size:13px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{color:var(--fg);font-weight:600}
+.seg button.on[aria-pressed=true]{background:var(--on)}
+.seg button.off[aria-pressed=true]{background:var(--off)}
+.seg button.unset[aria-pressed=true]{background:var(--line)}
+input[type=text],select{width:100%;margin-top:6px;padding:6px 8px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;font:inherit}
+button.main{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer}
+button.main:disabled{opacity:.5;cursor:default}
+button.alt{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+pre,.cmd{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0;overflow:auto;font:13px/1.4 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}
+pre.log{max-height:340px;white-space:pre}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.note{font-size:13px;color:var(--dim)}.warn{color:var(--warn)}.bad{color:var(--bad)}.good{color:var(--acc)}
+.login{border:2px solid var(--acc);border-radius:10px;padding:12px 16px;margin:10px 0;text-align:center}
+.login .code{font:700 34px ui-monospace,monospace;letter-spacing:.12em;margin:6px 0}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.chip{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:1px 4px 1px 10px;font:13px ui-monospace,monospace}
+.chip button{border:0;background:none;color:var(--dim);cursor:pointer;font-size:15px}
+.hidden{display:none!important}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+<h1>minecell <span>front end for the bash minecraft launcher</span></h1>
+<p class="note">Not an official minecraft product. Every option starts out <b>unset</b>: minecell (and its config file) decides, nothing is passed. “on” and “off” pass the option or its opposite (<code>+X</code>).</p>
+
+<section class="panel" id="conn">
+  <h2>Connection</h2>
+  <div class="row">
+    <span id="connstate">not connected</span>
+    <button class="alt" id="btnconnect">Connect</button>
+    <button class="alt" id="btncheck" title="opens minecell://ping to find out whether the handler is installed">Is the handler installed?</button>
+  </div>
+  <p class="note" id="connhelp"></p>
+  <details><summary class="note">Setting it up</summary>
+    <p class="note">Save <code>minecell</code> somewhere permanent (not /tmp, not <code>bash &lt;(curl …)</code>), then run once:</p>
+    <div class="cmd">minecell --install-uri</div>
+    <p class="note">That registers it as the <code>minecell://</code> handler for this user (xdg, in ~/.local; <code>--uninstall-uri</code> removes it). “Connect” asks the browser to open that link, which starts the http side of minecell on 127.0.0.1:23456. It needs python3, and turns itself off after 5 minutes or when the game is launched through it. Only safe options can be used this way: no <code>-j</code>, <code>-P</code>, <code>-A</code>, <code>--import-auth</code>, <code>--export-auth</code>, <code>--upload-auth</code>, <code>--</code>.</p>
+  </details>
+</section>
+
+<section class="panel hidden" id="approve">
+  <h2>These options came from the link: check them</h2>
+  <p class="note">Nothing runs until you press Launch below. Remove or change anything you don't want.</p>
+  <div id="fromlink"></div>
+</section>
+
+<div class="grid">
+  <section class="panel"><h2>Game</h2><div id="g1"></div></section>
+  <section class="panel"><h2>Account and extras</h2><div id="g2"></div></section>
+</div>
+
+<section class="panel" id="review">
+  <h2>Launch</h2>
+  <div class="chips" id="chips"></div>
+  <div class="cmd" id="cmdline"></div>
+  <div id="warns" class="note"></div>
+  <div class="row">
+    <button class="main" id="btnlaunch">Launch</button>
+    <button class="alt" id="btncopy">Copy command</button>
+    <button class="alt" id="btnuri" title="opens minecell://launch?… directly: no log, no login code shown here">Launch with a link only</button>
+    <button class="alt" id="btnreset">Unset everything</button>
+  </div>
+  <div id="login" class="login hidden"></div>
+  <div id="status" class="note"></div>
+  <pre class="log hidden" id="log"></pre>
+</section>
+</main>
+
+<script>
+"use strict";
+const PORT = 23456, BASE = "http://127.0.0.1:" + PORT;
+// kinds: bool (on = --x, off = ++x), val (a value, off = ++x), choice (one of a list), count (-V, at most twice)
+const OPTS = [
+  {id:"snapshot", short:"s", kind:"bool", label:"Snapshot", desc:"the latest snapshot instead of the latest release", g:1},
+  {id:"version", short:"v", kind:"val", label:"Version", desc:"this version instead of the latest", g:1, list:"versions", ph:"e.g. 1.21.4"},
+  {id:"modloader", kind:"choice", choices:["fabric","quilt"], label:"Mod loader", desc:"the latest stable loader, downloaded once", g:1},
+  {id:"name", short:"n", kind:"val", label:"Player name", desc:"offline player name", g:1},
+  {id:"mem", short:"m", kind:"val", label:"Max heap", desc:"e.g. 4G", g:1, ph:"4G"},
+  {id:"dir", short:"d", kind:"val", label:"Game directory", desc:"where the instance lives", g:1},
+  {id:"server", short:"S", kind:"val", label:"Join server", desc:"join straight away (excludes a world)", g:1, ph:"host[:port]"},
+  {id:"world", short:"w", kind:"val", label:"Open world", desc:"singleplayer world folder name, 1.20 and later", g:1},
+  {id:"online-mode", short:"o", kind:"bool", label:"Microsoft login", desc:"device code login; the code shows up here", g:2},
+  {id:"fake-online-mode", kind:"bool", label:"Fake online mode", desc:"join the server through viaproxy", g:2},
+  {id:"skin-of", short:"k", kind:"val", label:"Skin of", desc:"use the skin of this real minecraft account", g:2},
+  {id:"rpc", kind:"bool", label:"Discord presence", desc:"needs discord_app_id in the config", g:2},
+  {id:"no-download", short:"N", kind:"bool", label:"No download", desc:"use only what is already downloaded", g:2},
+  {id:"login-only", kind:"bool", label:"Login only", desc:"log in and stop, without launching", g:2},
+  {id:"dry-run", kind:"bool", label:"Dry run", desc:"print the java command instead of running it", g:2},
+  {id:"verbose", short:"V", kind:"count", label:"Verbose", desc:"-V: game log and command, -VV: minecell's own log too", g:2},
+];
+const BY = {}; for (const o of OPTS) { BY[o.id] = o; if (o.short) BY[o.short] = o; }
+// in the state: mode "unset" | "on" | "off", value for val/choice, n for count
+const S = {}; for (const o of OPTS) S[o.id] = {mode:"unset", value:"", n:1};
+const $ = id => document.getElementById(id);
+const el = (t, props, ...kids) => { const e = Object.assign(document.createElement(t), props || {}); e.append(...kids); return e; };
+const quote = s => /^[A-Za-z0-9_@%+=:,.\/-]+$/.test(s) ? s : "'" + s.replace(/'/g, "'\\''") + "'";
+
+function build() {
+  const args = [], warns = [];
+  for (const o of OPTS) {
+    const s = S[o.id], flag = "--" + o.id, rev = "++" + o.id;
+    if (s.mode === "unset") continue;
+    if (o.kind === "bool") args.push(s.mode === "on" ? flag : rev);
+    else if (o.kind === "count") { if (s.mode === "on") for (let i = 0; i < s.n; i++) args.push(flag); else args.push(rev); }
+    else if (s.mode === "off") args.push(rev);
+    else if (s.value.trim() !== "") {
+      const v = s.value.trim();
+      if (/^[-+]/.test(v)) warns.push(o.label + ": a value can't start with - or +");
+      args.push(flag, v);
+    }
+  }
+  const on = id => S[id].mode === "on" && (S[id].value.trim() !== "" || BY[id].kind !== "val" && BY[id].kind !== "choice");
+  if (on("world") && on("server")) warns.push("A world and a server exclude each other.");
+  if (on("fake-online-mode") && !on("server")) warns.push("Fake online mode needs a server.");
+  if (on("fake-online-mode") && on("online-mode")) warns.push("Pick one of Microsoft login and fake online mode.");
+  if (S["online-mode"].mode === "on" || S["login-only"].mode === "on") warns.push("A first login prints a code that is shown below; it needs the connection (not the link-only launch) to be seen.");
+  return {args, warns};
+}
+
+function render() {
+  for (const o of OPTS) {
+    const s = S[o.id], root = $("opt-" + o.id);
+    root.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === s.mode)));
+    const inp = root.querySelector("input,select");
+    if (inp) { inp.classList.toggle("hidden", s.mode !== "on"); if (o.kind === "count") inp.value = s.n; else if (inp.value !== s.value) inp.value = s.value; }
+  }
+  const {args, warns} = build();
+  $("cmdline").textContent = "minecell" + args.map(a => " " + quote(a)).join("");
+  $("warns").replaceChildren(...warns.map(w => el("div", {className: "warn", textContent: "⚠ " + w})));
+  renderChips();
+  renderFromLink();
+}
+
+function makeOpt(o) {
+  const s = S[o.id];
+  const seg = el("span", {className: "seg"});
+  const mk = (m, text, cls) => el("button", {type: "button", textContent: text, className: cls, onclick: () => { s.mode = m; if (m === "on" && o.kind === "choice" && !s.value) s.value = o.choices[0]; render(); }}, );
+  const off = o.kind === "bool" || o.kind === "count" ? "off" : "reset";
+  const on = o.kind === "bool" || o.kind === "count" ? "on" : "set";
+  const b1 = mk("unset", "unset", "unset"), b2 = mk("on", on, "on"), b3 = mk("off", off, "off");
+  b1.dataset.m = "unset"; b2.dataset.m = "on"; b3.dataset.m = "off";
+  seg.append(b1, b2, b3);
+  const flag = "--" + o.id + (o.kind === "bool" || o.kind === "count" ? "" : " …");
+  const root = el("div", {className: "opt", id: "opt-" + o.id},
+    el("div", {className: "top"}, el("span", {}, el("label", {className: "name", textContent: o.label}), " ", el("code", {textContent: (o.short ? "-" + o.short + " " : "") + flag})), seg),
+    el("p", {className: "desc", textContent: o.desc}));
+  if (o.kind === "val") {
+    const i = el("input", {type: "text", placeholder: o.ph || "", autocomplete: "off", spellcheck: false, oninput: () => { s.value = i.value; renderLight(); }});
+    if (o.list) i.setAttribute("list", o.list);
+    root.append(i);
+  } else if (o.kind === "choice") {
+    const sel = el("select", {onchange: () => { s.value = sel.value; renderLight(); }}, ...o.choices.map(c => el("option", {value: c, textContent: c})));
+    root.append(sel);
+  } else if (o.kind === "count") {
+    const sel = el("select", {onchange: () => { s.n = +sel.value; renderLight(); }}, el("option", {value: 1, textContent: "-V"}), el("option", {value: 2, textContent: "-VV"}));
+    root.append(sel);
+  }
+  return root;
+}
+// typing must not rebuild the inputs
+function renderLight() {
+  const {args, warns} = build();
+  $("cmdline").textContent = "minecell" + args.map(a => " " + quote(a)).join("");
+  $("warns").replaceChildren(...warns.map(w => el("div", {className: "warn", textContent: "⚠ " + w})));
+  renderChips();
+}
+function renderChips() {
+  const chips = $("chips"); chips.replaceChildren();
+  let any = false;
+  for (const o of OPTS) {
+    const s = S[o.id]; if (s.mode === "unset") continue;
+    const f = "--" + o.id;
+    const txt = s.mode === "off" ? "++" + o.id : o.kind === "val" || o.kind === "choice" ? (s.value.trim() ? f + " " + quote(s.value.trim()) : null) : o.kind === "count" ? Array(s.n).fill(f).join(" ") : f;
+    if (txt === null) continue;
+    any = true;
+    chips.append(el("span", {className: "chip"}, txt, el("button", {title: "unset", textContent: "×", onclick: () => { s.mode = "unset"; render(); }})));
+  }
+  if (!any) chips.append(el("span", {className: "note", textContent: "no options: minecell does whatever its config says"}));
+}
+
+// ------------------------------------------------------------ options from the page address
+const BLOCKED = new Set(["-j","--java","-P","--profile","-A","--auth","--import-auth","--export-auth","--upload-auth","--proxy-login","--","-l","--list","-h","--help","--install-uri","--uninstall-uri","--handle-uri","-T","--no-type"]);
+let linkNotes = [], fromLink = false, fullrpc = false;
+// a link from a --full-rpc discord status: personal options stay unset (but can still be edited by hand)
+const PERSONAL = ["world","skin-of","name","no-download","login-only","dir","fake-online-mode"];
+function splitShell(str) {
+  const out = []; let cur = "", q = null, has = false;
+  for (const c of str) {
+    if (q) { if (c === q) q = null; else cur += c; }
+    else if (c === "'" || c === '"') { q = c; has = true; }
+    else if (/\s/.test(c)) { if (cur || has) out.push(cur); cur = ""; has = false; }
+    else cur += c;
+  }
+  if (cur || has) out.push(cur);
+  return out;
+}
+const VALSHORT = new Set(["v","n","m","S","w","d","k"]);
+function setOpt(o, mode, value) {
+  const s = S[o.id]; s.mode = mode; fromLink = true;
+  if (value !== undefined) s.value = value;
+}
+function applyArgs(list) {
+  for (let i = 0; i < list.length; i++) {
+    let a = list[i], rev = false, id;
+    if (BLOCKED.has(a) || /^[-+]{1,2}(j|P|A)$/.test(a) || /^\+\+?(java|profile|auth|import-auth)$/.test(a)) { linkNotes.push("ignored: " + a); if (/^-(j|P|A)$|^--(java|profile|auth|import-auth)$/.test(a)) i++; continue; }
+    if (/^\+\+[a-z-]+$/.test(a) || /^\+[A-Za-z]$/.test(a)) { rev = true; id = a.replace(/^\+\+?/, ""); }
+    else if (/^--[a-z-]+$/.test(a)) id = a.slice(2);
+    else if (/^-[A-Za-z]$/.test(a)) id = a.slice(1);
+    else if (/^[-+][A-Za-z]{2,}$/.test(a) && a[0] !== "+" || /^\+[A-Za-z]{2,}$/.test(a)) {
+      // a cluster like -Nsl or +Ns: split it the way minecell does
+      const sign = a[0], rest = [...a.slice(1)]; const exp = [];
+      while (rest.length) { const c = rest.shift(); exp.push(sign + c); if (sign === "-" && VALSHORT.has(c)) { if (rest.length) { exp.push(rest.join("")); rest.length = 0; } } }
+      list.splice(i, 1, ...exp); i--; continue;
+    } else { linkNotes.push("ignored: " + a); continue; }
+    if (id === "fabric" || id === "f") { id = "modloader"; if (rev) { setOpt(BY.modloader, "off"); continue; } setOpt(BY.modloader, "on", "fabric"); continue; }
+    if (id === "quilt") { if (rev) { setOpt(BY.modloader, "off"); continue; } setOpt(BY.modloader, "on", "quilt"); continue; }
+    const o = BY[id];
+    if (!o || o.id === "no-type") { linkNotes.push("ignored: " + a); continue; }
+    if (o.kind === "bool") setOpt(o, rev ? "off" : "on");
+    else if (o.kind === "count") { if (rev) setOpt(o, "off"); else { const n = Math.min(2, (S.verbose.mode === "on" ? S.verbose.n : 0) + 1); S.verbose.n = n; setOpt(o, "on"); } }
+    else if (rev) setOpt(o, "off");
+    else { const v = list[++i]; if (v === undefined || /^[-+]/.test(v)) { linkNotes.push("ignored: " + a + " has no usable value"); i--; continue; } if (o.kind === "choice" && !o.choices.includes(v.toLowerCase())) { linkNotes.push("ignored: unknown loader " + v); continue; } setOpt(o, "on", o.kind === "choice" ? v.toLowerCase() : v); }
+  }
+}
+function readAddress() {
+  const p = new URLSearchParams(location.search);
+  for (const [k, v] of p) {
+    if (k === "args") { applyArgs(splitShell(v)); continue; }
+    if (k === "reset") { for (const n of v.split(",")) { const o = BY[n.trim().replace(/^-+/, "")]; if (o) setOpt(o, "off"); else if (n.trim()) linkNotes.push("ignored: reset " + n); } continue; }
+    if (k === "fullrpc") { fullrpc = true; continue; }
+    if (k === "nonce" || /uri/.test(k)) { linkNotes.push("ignored: " + k); continue; }
+    const id = k; if (id === "fabric" || id === "quilt" || id === "f") { const off = /^(0|false|off|no)$/i.test(v); if (/^unset$/i.test(v)) continue; if (off) setOpt(BY.modloader, "off"); else setOpt(BY.modloader, "on", id === "quilt" ? "quilt" : "fabric"); continue; }
+    const o = BY[id];
+    if (!o || o.id === "no-type" || /^[jPA]$/.test(id)) { linkNotes.push("ignored: " + k); continue; }
+    if (/^unset$/i.test(v)) continue;
+    if (o.kind === "bool") setOpt(o, /^(0|false|off|no)$/i.test(v) ? "off" : "on");
+    else if (o.kind === "count") { if (/^(0|false|off|no)$/i.test(v)) setOpt(o, "off"); else { S.verbose.n = Math.min(2, Math.max(1, parseInt(v, 10) || 1)); setOpt(o, "on"); } }
+    else if (o.kind === "choice") { if (/^(off|reset)$/i.test(v)) setOpt(o, "off"); else if (o.choices.includes(v.toLowerCase())) setOpt(o, "on", v.toLowerCase()); else linkNotes.push("ignored: unknown loader " + v); }
+    else if (v !== "") { if (/^[-+]/.test(v)) linkNotes.push("ignored: " + k + " can't start with - or +"); else setOpt(o, "on", v); }
+  }
+}
+function applyFullRpc() {
+  if (!fullrpc) return;
+  fromLink = true;
+  if (S["fake-online-mode"].mode === "on") { S["fake-online-mode"].mode = "unset"; setOpt(BY["online-mode"], "on"); }
+  for (const id of PERSONAL) if (S[id].mode !== "unset") { S[id].mode = "unset"; S[id].value = ""; }
+  linkNotes.push("this link comes from a discord status: world, name, skin, game directory, no-download, login-only and fake online mode are left unset (you can still set them below)");
+}
+function renderFromLink() {
+  $("approve").classList.toggle("hidden", !fromLink && !linkNotes.length);
+  const box = $("fromlink"); box.replaceChildren();
+  if (linkNotes.length) box.append(el("div", {className: "warn"}, ...linkNotes.flatMap(n => [el("div", {textContent: "⚠ " + n})])));
+}
+
+// ------------------------------------------------------------ talking to minecell
+const C = {nonce: "", ok: false, versions: false, busy: false};
+const newNonce = () => { const b = new Uint8Array(24); crypto.getRandomValues(b); return [...b].map(x => "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"[x % 62]).join(""); };
+function openUri(u) { const a = el("a", {href: u}); a.style.display = "none"; document.body.append(a); a.click(); a.remove(); }
+async function api(path, opt) {
+  const sep = path.includes("?") ? "&" : "?";
+  const r = await fetch(BASE + path + sep + "n=" + encodeURIComponent(C.nonce), Object.assign({cache: "no-store"}, opt || {}));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "http " + r.status);
+  return j;
+}
+function setConn(text, cls) { const s = $("connstate"); s.textContent = text; s.className = cls || ""; }
+async function pingOnce(nonce) { try { const r = await fetch(BASE + "/ping?n=" + encodeURIComponent(nonce), {cache: "no-store"}); return await r.json(); } catch (e) { return null; } }
+async function waitFor(nonce, secs, wantAuth) {
+  const end = Date.now() + secs * 1000;
+  while (Date.now() < end) { const j = await pingOnce(nonce); if (j && j.handler && (!wantAuth || j.auth)) return j; await new Promise(r => setTimeout(r, 400)); }
+  return null;
+}
+const NOHANDLER = "Nothing answered. Either minecell isn't registered as the minecell:// handler (run minecell --install-uri), your browser asked and the link wasn't allowed, or python3 is missing. Reload and press Connect to try again.";
+async function connect() {
+  if (C.busy) return null; C.busy = true;
+  try {
+    C.nonce = newNonce(); C.ok = false;
+    setConn("connecting… (allow the browser to open minecell if it asks)");
+    $("connhelp").textContent = "";
+    openUri("minecell://http?nonce=" + C.nonce);
+    const j = await waitFor(C.nonce, 25, true);
+    if (!j) { setConn("not connected", "bad"); $("connhelp").textContent = NOHANDLER; return null; }
+    C.ok = true; setConn("connected to minecell " + j.minecell + " (stops by itself after 5 minutes or when the game starts)", "good");
+    loadVersions();
+    return j;
+  } finally { C.busy = false; }
+}
+async function check() {
+  if (C.busy) return; C.busy = true;
+  try {
+    const n = newNonce(); setConn("asking…"); $("connhelp").textContent = "";
+    openUri("minecell://ping?nonce=" + n);
+    const j = await waitFor(n, 20, false);
+    if (j) { setConn("the handler is installed: minecell " + j.minecell + " answered", "good"); }
+    else { setConn("no answer", "bad"); $("connhelp").textContent = NOHANDLER; }
+  } finally { C.busy = false; }
+}
+async function loadVersions() {
+  if (C.versions) return; C.versions = true;
+  try {
+    const j = await api("/versions");
+    const dl = $("versions"); dl.replaceChildren(...j.versions.map(v => el("option", {value: v.id, label: v.type, textContent: v.type})));
+  } catch (e) { C.versions = false; }
+}
+let polling = 0;
+const LOGIN_RE = /open (https?:\/\/\S+) and enter the code (\S+)/;
+function showLogin(uri, code) {
+  const box = $("login");
+  if (!/^https:\/\//.test(uri)) return;
+  box.classList.remove("hidden");
+  box.replaceChildren(el("div", {textContent: "Log in with your Microsoft account:"}),
+    el("div", {}, el("a", {href: uri, target: "_blank", rel: "noopener noreferrer", textContent: uri})),
+    el("div", {className: "code", textContent: code}),
+    el("button", {className: "alt", textContent: "Copy code", onclick: () => navigator.clipboard && navigator.clipboard.writeText(code)}));
+}
+async function followLog() {
+  const my = ++polling; let from = 0, goto = null, misses = 0, lastState = "running";
+  const log = $("log"); log.classList.remove("hidden"); log.textContent = "";
+  while (my === polling) {
+    try {
+      const j = await api("/log?from=" + from);
+      misses = 0; lastState = j.state;
+      for (const l of j.lines) {
+        log.textContent += l + "\n";
+        let m = /^\s*GOTO (\S+)\s*$/.exec(l);
+        if (m) goto = m[1]; else if ((m = /^\s*code (\S+)\s*$/.exec(l)) && goto) { showLogin(goto.startsWith("http") ? goto : "https://" + goto, m[1]); goto = null; }
+        else if ((m = LOGIN_RE.exec(l))) showLogin(m[1], m[2]);
+      }
+      from = j.next; log.scrollTop = log.scrollHeight;
+      if (j.state === "started") { $("status").textContent = "The game is starting. minecell's http side shuts down now; you can close this page."; $("login").classList.add("hidden"); }
+      else if (j.state === "done") { $("status").textContent = "minecell stopped without starting the game (see the log). You can change something and launch again."; return; }
+      else $("status").textContent = "minecell is working…";
+    } catch (e) {
+      if (++misses > 4) {
+        $("status").textContent = lastState === "started" ? "The game was started and the connection closed, as planned." : "Lost the connection to minecell.";
+        C.ok = false; setConn("not connected", "bad"); return;
+      }
+    }
+    await new Promise(r => setTimeout(r, 700));
+  }
+}
+async function launch() {
+  const {args, warns} = build();
+  $("btnlaunch").disabled = true;
+  try {
+    if (!C.ok && !(await connect())) { $("status").textContent = "Couldn't connect, so nothing was launched."; return; }
+    $("login").classList.add("hidden");
+    await api("/launch", {method: "POST", headers: {"Content-Type": "text/plain"}, body: JSON.stringify({args})});
+    $("status").textContent = "Launched, following minecell's output…";
+    followLog();
+  } catch (e) { $("status").textContent = "Refused: " + e.message; $("status").className = "note bad"; setTimeout(() => $("status").className = "note", 6000); }
+  finally { $("btnlaunch").disabled = false; }
+}
+function launchViaUri() {
+  const {args} = build();
+  openUri("minecell://launch?" + args.map(a => "arg=" + encodeURIComponent(a)).join("&"));
+  $("status").textContent = "Asked the browser to open minecell://launch (no output is shown this way; a first Microsoft login needs the connected launch).";
+}
+
+// ------------------------------------------------------------ start
+for (const o of OPTS) $("g" + o.g).append(makeOpt(o));
+document.body.append(el("datalist", {id: "versions"}));
+$("btnconnect").onclick = connect;
+$("btncheck").onclick = check;
+$("btnlaunch").onclick = launch;
+$("btnuri").onclick = launchViaUri;
+$("btncopy").onclick = () => navigator.clipboard && navigator.clipboard.writeText($("cmdline").textContent);
+$("btnreset").onclick = () => { for (const o of OPTS) { S[o.id].mode = "unset"; S[o.id].value = ""; } linkNotes = []; fromLink = false; render(); };
+readAddress();
+applyFullRpc();
+render();
+// a plain ping tells whether some minecell http side is already up (it still needs its own nonce, so Connect restarts it)
+pingOnce("-").then(j => { if (j && j.handler) $("connhelp").textContent = "A minecell http side is already running (version " + j.minecell + "); Connect replaces it with one this page can use."; });
+</script>
+</body>
+</html>
